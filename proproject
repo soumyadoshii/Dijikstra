@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Google Maps and Graph theory</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            overscroll-behavior: none;
+        }
+        .graph-container {
+            border: 1px solid #e2e8f0;
+            border-radius: 0.5rem;
+            overflow: hidden;
+            touch-action: none;
+        }
+        .node {
+            cursor: pointer;
+            transition: all 0.2s ease-in-out;
+        }
+        .node circle {
+            stroke: #4A5568;
+            stroke-width: 2px;
+        }
+        .node:hover circle {
+            transform: scale(1.1);
+            filter: drop-shadow(0 4px 6px rgba(0,0,0,0.1));
+        }
+        .link {
+            stroke-width: 2px;
+            stroke: #718096;
+        }
+        .link.path-highlight {
+            stroke: #4299e1;
+            stroke-width: 4px;
+        }
+        .link-label {
+            fill: #1a202c;
+            font-size: 12px;
+            font-weight: 600;
+            pointer-events: none;
+            text-anchor: middle;
+            paint-order: stroke;
+            stroke: #fff;
+            stroke-width: 3px;
+            stroke-linecap: butt;
+            stroke-linejoin: miter;
+        }
+        .log-message {
+            transition: background-color 0.5s ease;
+        }
+        .log-message.new {
+            background-color: #ebf8ff;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        th, td {
+            border: 1px solid #e2e8f0;
+            padding: 8px;
+            text-align: center;
+        }
+        th {
+            background-color: #f7fafc;
+        }
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 1000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            overflow: auto;
+            background-color: rgba(0,0,0,0.4);
+            align-items: center;
+            justify-content: center;
+        }
+        .modal-content {
+            background-color: #fefefe;
+            padding: 20px;
+            border: 1px solid #888;
+            width: 90%;
+            max-width: 400px;
+            border-radius: 0.5rem;
+        }
+        .node.path-highlight circle {
+            fill: #4299e1;
+        }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-800">
+    <div class="container mx-auto p-4 md:p-6 lg:p-8">
+        <header class="text-center mb-8">
+            <h1 class="text-3xl md:text-4xl font-bold text-gray-900">Google Maps and Graph theory</h1>
+            <p class="text-md text-gray-600 mt-2">A visual tool for understanding how google Maps work</p>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div class="lg:col-span-1 space-y-6">
+                <div class="bg-white p-6 rounded-lg shadow-md">
+                    <h2 class="text-xl font-semibold mb-4 border-b pb-2">Controls</h2>
+                    <div class="grid grid-cols-2 gap-4">
+                        <button id="add-node" class="w-full bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-4 rounded-lg transition duration-300">Add Node</button>
+                        <button id="add-edge" class="w-full bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-4 rounded-lg transition duration-300">Add Edge</button>
+                        <button id="run" class="w-full bg-green-500 hover:bg-green-600 text-white font-bold py-2 px-4 rounded-lg transition duration-300">Find Shortest Path</button>
+                        <button id="update-time" class="w-full bg-orange-500 hover:bg-orange-600 text-white font-bold py-2 px-4 rounded-lg transition duration-300">Update Time</button>
+                        <button id="reset" class="w-full bg-red-500 hover:bg-red-600 text-white font-bold py-2 px-4 rounded-lg transition duration-300">Reset</button>
+                    </div>
+                </div>
+
+                <div class="bg-white p-6 rounded-lg shadow-md">
+                    <h2 class="text-xl font-semibold mb-4 border-b pb-2">Path Finder</h2>
+                    <div class="space-y-4">
+                        <div>
+                            <label for="start-node-input" class="block mb-2">Start Node:</label>
+                            <input type="text" id="start-node-input" class="border p-2 w-full rounded-md" placeholder="e.g., A">
+                        </div>
+                        <div>
+                            <label for="end-node-input" class="block mb-2">End Node:</label>
+                            <input type="text" id="end-node-input" class="border p-2 w-full rounded-md" placeholder="e.g., C">
+                        </div>
+                        <button id="show-path" class="w-full bg-indigo-500 hover:bg-indigo-600 text-white font-bold py-2 px-4 rounded-lg transition duration-300">Show Shortest Path</button>
+                    </div>
+                </div>
+
+                <div class="bg-white p-6 rounded-lg shadow-md">
+                    <h2 class="text-xl font-semibold mb-4 border-b pb-2">Simulation Log</h2>
+                    <div id="log" class="h-64 overflow-y-auto bg-gray-50 p-3 rounded-md border text-sm space-y-2">
+                        <p class="text-gray-500">Log messages will appear here...</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="lg:col-span-2 bg-white p-2 rounded-lg shadow-md">
+                <h2 class="text-xl font-semibold mb-2 text-center">Map Visualization</h2>
+                <div id="graph-container" class="graph-container aspect-video">
+                    <svg id="graph"></svg>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="edge-modal" class="modal">
+        <div class="modal-content">
+            <h3 class="text-lg font-bold mb-4">Add Edge</h3>
+            <label for="source-node" class="block mb-2">Source Node:</label>
+            <input type="text" id="source-node" class="border p-2 w-full mb-4 rounded-md">
+            <label for="target-node" class="block mb-2">Target Node:</label>
+            <input type="text" id="target-node" class="border p-2 w-full mb-4 rounded-md">
+            <label for="edge-time" class="block mb-2">Time(1-99)min:</label>
+            <input type="number" id="edge-time" class="border p-2 w-full mb-4 rounded-md" min="1" max="99" value="1">
+            <div class="flex justify-end gap-3">
+                <button id="cancel-edge" class="bg-gray-300 hover:bg-gray-400 text-black font-bold py-2 px-4 rounded-lg">Cancel</button>
+                <button id="confirm-edge" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-4 rounded-lg">Add</button>
+            </div>
+        </div>
+    </div>
+    
+    <div id="time-modal" class="modal">
+        <div class="modal-content">
+            <h3 class="text-lg font-bold mb-4">Update Edge Time</h3>
+            <p class="mb-4">Select an edge by clicking its Time label in the graph first.</p>
+            <label for="update-edge-time" class="block mb-2">New Time (1-99)min:</label>
+            <input type="number" id="update-edge-time" class="border p-2 w-full mb-4 rounded-md" min="1" max="99">
+            <div class="flex justify-end gap-3">
+                <button id="cancel-time-update" class="bg-gray-300 hover:bg-gray-400 text-black font-bold py-2 px-4 rounded-lg">Cancel</button>
+                <button id="confirm-time-update" class="bg-orange-500 hover:bg-orange-600 text-white font-bold py-2 px-4 rounded-lg">Update</button>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        // Check for D3.js availability
+        if (typeof d3 === 'undefined') {
+            console.error('D3.js is not loaded. Please ensure the D3 script is accessible.');
+            document.getElementById('log').innerHTML = '<p class="text-red-600">Error: D3.js failed to load. Check your internet connection or CDN.</p>';
+            throw new Error('D3.js not loaded');
+        }
+
+        // --- D3 Setup ---
+        const container = document.getElementById('graph-container');
+        const svg = d3.select("#graph")
+            .attr("width", "100%")
+            .attr("height", "100%")
+            .attr("preserveAspectRatio", "xMidYMid meet");
+
+        let linkGroup = svg.append("g").attr("class", "links");
+        let nodeGroup = svg.append("g").attr("class", "nodes");
+        let labelGroup = svg.append("g").attr("class", "labels");
+        
+        // --- State Management ---
+        let nodes = [];
+        let links = [];
+        let simulation;
+        let selectedEdgeForUpdate = null;
+        let width, height;
+
+        // --- Core Algorithm Logic (Dijkstra's Algorithm) ---
+        function findShortestPathDijkstra(startId, endId) {
+            const dist = {};
+            const prev = {};
+            const queue = new Set();
+            
+            nodes.forEach(node => {
+                dist[node.id] = Infinity;
+                prev[node.id] = null;
+                queue.add(node.id);
+            });
+
+            dist[startId] = 0;
+
+            while (queue.size > 0) {
+                let u = null;
+                let minDist = Infinity;
+                for (let nodeId of queue) {
+                    if (dist[nodeId] < minDist) {
+                        minDist = dist[nodeId];
+                        u = nodeId;
+                    }
+                }
+                
+                if (u === null || dist[u] === Infinity) break;
+
+                queue.delete(u);
+
+                const neighbors = links.filter(l => l.source.id === u || l.target.id === u).map(l => {
+                    const neighborId = l.source.id === u ? l.target.id : l.source.id;
+                    return { id: neighborId, time: l.time };
+                });
+
+                for (let { id: v, time: weight } of neighbors) {
+                    if (queue.has(v)) {
+                        const alt = dist[u] + weight;
+                        if (alt < dist[v]) {
+                            dist[v] = alt;
+                            prev[v] = u;
+                        }
+                    }
+                }
+            }
+
+            const path = [];
+            let current = endId;
+            while (current) {
+                path.unshift(current);
+                current = prev[current];
+            }
+
+            return { path, time: dist[endId] };
+        }
+
+        function highlightPath(path) {
+            clearPathHighlight();
+            if (path.length <= 1) return;
+
+            const pathNodeIds = new Set(path);
+            d3.selectAll(".node").filter(d => pathNodeIds.has(d.id)).classed("path-highlight", true);
+
+            d3.selectAll(".link").filter(d => {
+                const sourceId = d.source.id;
+                const targetId = d.target.id;
+                const sourceIndex = path.indexOf(sourceId);
+                const targetIndex = path.indexOf(targetId);
+                
+                return (sourceIndex !== -1 && targetIndex !== -1) && (Math.abs(sourceIndex - targetIndex) === 1);
+            }).classed("path-highlight", true);
+        }
+
+        function clearPathHighlight() {
+            d3.selectAll(".link").classed("path-highlight", false);
+            d3.selectAll(".node").classed("path-highlight", false);
+        }
+
+        // --- Rendering ---
+        function renderGraph() {
+            const link = linkGroup.selectAll("line").data(links, d => `${d.source.id}-${d.target.id}`);
+            link.exit().remove();
+            link.enter().append("line")
+                .attr("class", "link")
+                .merge(link);
+
+            const linkLabel = labelGroup.selectAll("text").data(links, d => `${d.source.id}-${d.target.id}`);
+            linkLabel.exit().remove();
+            linkLabel.enter().append("text")
+                .attr("class", "link-label")
+                .style("cursor", "pointer")
+                .on("click", (event, d) => {
+                    selectedEdgeForUpdate = d;
+                    d3.selectAll('.link-label').style('fill', '#1a202c');
+                    d3.select(event.currentTarget).style('fill', '#dd6b20');
+                    logMessage(`Selected edge ${d.source.id}-${d.target.id} to update time.`);
+                })
+                .merge(linkLabel)
+                .text(d => d.time)
+                .attr("dy", -5);
+
+            const node = nodeGroup.selectAll("g").data(nodes, d => d.id);
+            node.exit().remove();
+            const nodeEnter = node.enter().append("g")
+                .attr("class", "node")
+                .call(d3.drag()
+                    .on("start", dragstarted)
+                    .on("drag", dragged)
+                    .on("end", dragended));
+            
+            nodeEnter.append("circle")
+                .attr("r", 15)
+                .attr("fill", "#63b3ed");
+            
+            nodeEnter.append("text")
+                .text(d => d.id)
+                .attr("text-anchor", "middle")
+                .attr("dy", ".35em")
+                .attr("fill", "white")
+                .style("font-weight", "bold");
+            
+            simulation.nodes(nodes);
+            simulation.force("link").links(links);
+            simulation.alpha(1).restart();
+        }
+
+        function ticked() {
+            const radius = 15;
+            nodes.forEach(d => {
+                d.x = Math.max(radius, Math.min(width - radius, d.x));
+                d.y = Math.max(radius, Math.min(height - radius, d.y));
+            });
+
+            d3.selectAll(".link")
+                .attr("x1", d => d.source.x)
+                .attr("y1", d => d.source.y)
+                .attr("x2", d => d.target.x)
+                .attr("y2", d => d.target.y);
+
+            d3.selectAll(".node")
+                .attr("transform", d => `translate(${d.x},${d.y})`);
+
+            d3.selectAll(".link-label")
+                .attr("x", d => (d.source.x + d.target.x) / 2)
+                .attr("y", d => (d.source.y + d.target.y) / 2);
+        }
+
+        // --- Drag & Simulation Setup ---
+        function dragstarted(event, d) {
+            if (!event.active) simulation.alphaTarget(0.3).restart();
+            d.fx = d.x;
+            d.fy = d.y;
+        }
+
+        function dragged(event, d) {
+            d.fx = event.x;
+            d.fy = event.y;
+        }
+
+        function dragended(event, d) {
+            if (!event.active) simulation.alphaTarget(0);
+            d.fx = null;
+            d.fy = null;
+        }
+        
+        function setupSimulation() {
+            simulation = d3.forceSimulation(nodes)
+                .force("link", d3.forceLink(links).id(d => d.id).distance(100))
+                .force("charge", d3.forceManyBody().strength(-300))
+                .force("center", d3.forceCenter())
+                .on("tick", ticked);
+        }
+
+        // --- UI Event Handlers ---
+        document.getElementById("add-node").addEventListener("click", () => {
+            const id = String.fromCharCode(65 + nodes.length); // A, B, C...
+            if (nodes.length >= 26) {
+                logMessage("Maximum number of nodes reached.", "error");
+                return;
+            }
+            nodes.push({ id: id, x: width / 2, y: height / 2 });
+            renderGraph();
+            logMessage(`Added Node ${id}`);
+        });
+
+        document.getElementById("add-edge").addEventListener("click", () => {
+            document.getElementById("edge-modal").style.display = "flex";
+        });
+
+        document.getElementById("confirm-edge").addEventListener("click", () => {
+            const sourceId = document.getElementById("source-node").value.toUpperCase();
+            const targetId = document.getElementById("target-node").value.toUpperCase();
+            const time = parseInt(document.getElementById("edge-time").value);
+            
+            const sourceNode = nodes.find(n => n.id === sourceId);
+            const targetNode = nodes.find(n => n.id === targetId);
+
+            if (sourceNode && targetNode && sourceId !== targetId && !isNaN(time) && time > 0 && time < 100) {
+                const existingLink = links.find(l => (l.source.id === sourceId && l.target.id === targetId) || (l.source.id === targetId && l.target.id === sourceId));
+                if (existingLink) {
+                    logMessage(`Edge between ${sourceId} and ${targetId} already exists.`, 'error');
+                } else {
+                    links.push({ source: sourceNode, target: targetNode, time: time });
+                    renderGraph();
+                    logMessage(`Added edge between ${sourceId} and ${targetId} with time ${time}`);
+                }
+            } else {
+                logMessage("Invalid edge input. Check node IDs and time.", "error");
+            }
+            document.getElementById("edge-modal").style.display = "none";
+        });
+        
+        document.getElementById('cancel-edge').addEventListener('click', () => {
+            document.getElementById("edge-modal").style.display = "none";
+        });
+        
+        document.getElementById("update-time").addEventListener("click", () => {
+            if (!selectedEdgeForUpdate) {
+                logMessage("Please select an edge's time label on the graph first.", "error");
+                return;
+            }
+            document.getElementById("time-modal").style.display = "flex";
+        });
+        
+        document.getElementById('confirm-time-update').addEventListener('click', () => {
+            const newtime = parseInt(document.getElementById('update-edge-time').value);
+            if (selectedEdgeForUpdate && !isNaN(newtime) && newtime > 0 && newtime < 100) {
+                selectedEdgeForUpdate.time = newtime;
+                logMessage(`Updated time of edge ${selectedEdgeForUpdate.source.id}-${selectedEdgeForUpdate.target.id} to ${newtime}.`);
+                renderGraph();
+            } else {
+                logMessage("Invalid time. Must be a number between 1 and 99.", "error");
+            }
+            document.getElementById('time-modal').style.display = 'none';
+            selectedEdgeForUpdate = null;
+            d3.selectAll('.link-label').style('fill', '#1a202c');
+        });
+        
+        document.getElementById('cancel-time-update').addEventListener('click', () => {
+            document.getElementById('time-modal').style.display = 'none';
+            selectedEdgeForUpdate = null;
+            d3.selectAll('.link-label').style('fill', '#1a202c');
+        });
+
+        document.getElementById("show-path").addEventListener("click", () => {
+            const startNodeId = document.getElementById("start-node-input").value.toUpperCase();
+            const endNodeId = document.getElementById("end-node-input").value.toUpperCase();
+
+            const startNode = nodes.find(n => n.id === startNodeId);
+            const endNode = nodes.find(n => n.id === endNodeId);
+            
+            if (!startNode || !endNode) {
+                logMessage("Start or end node not found.", "error");
+                return;
+            }
+
+            const result = findShortestPathDijkstra(startNodeId, endNodeId);
+            if (result.time === Infinity) {
+                logMessage(`No path found from ${startNodeId} to ${endNodeId}.`, "error");
+            } else {
+                highlightPath(result.path);
+                const pathText = result.path.join(" -> ");
+                logMessage(`Shortest path from ${startNodeId} to ${endNodeId}: ${pathText} (time: ${result.time})`, "success");
+            }
+        });
+
+        document.getElementById("run").addEventListener("click", () => {
+            const startNodeId = document.getElementById("start-node-input").value.toUpperCase();
+            const endNodeId = document.getElementById("end-node-input").value.toUpperCase();
+
+            const startNode = nodes.find(n => n.id === startNodeId);
+            const endNode = nodes.find(n => n.id === endNodeId);
+            
+            if (!startNode || !endNode) {
+                logMessage("Start or end node not found.", "error");
+                return;
+            }
+
+            const result = findShortestPathDijkstra(startNodeId, endNodeId);
+            if (result.time === Infinity) {
+                logMessage(`No path found from ${startNodeId} to ${endNodeId}.`, "error");
+            } else {
+                highlightPath(result.path);
+                const pathText = result.path.join(" -> ");
+                logMessage(`Shortest path from ${startNodeId} to ${endNodeId}: ${pathText} (time: ${result.time})`, "success");
+            }
+        });
+        
+        document.getElementById("reset").addEventListener("click", () => {
+            nodes = [];
+            links = [];
+            renderGraph();
+            logMessage("Simulator reset.");
+        });
+
+        // --- Utility Functions ---
+        function logMessage(message, type = "info") {
+            const logContainer = document.getElementById("log");
+            if (logContainer.firstElementChild && logContainer.firstElementChild.textContent === 'Log messages will appear here...') {
+                logContainer.innerHTML = '';
+            }
+
+            const p = document.createElement("p");
+            p.textContent = message;
+            p.classList.add("log-message");
+
+            switch (type) {
+                case "success":
+                    p.style.color = "#2f855a";
+                    p.style.fontWeight = "bold";
+                    break;
+                case "error":
+                    p.style.color = "#c53030";
+                    p.style.fontWeight = "bold";
+                    break;
+            }
+
+            logContainer.prepend(p);
+            
+            p.classList.add('new');
+            setTimeout(() => {
+                p.classList.remove('new');
+            }, 1000);
+        }
+
+        // --- Initial Load & Resizing ---
+        function handleResize() {
+            width = container.clientWidth || 800; // Fallback width
+            height = container.clientHeight || 400; // Fallback height
+            svg.attr("viewBox", `0 0 ${width} ${height}`);
+            
+            if (simulation) {
+                simulation.force("center").x(width / 2).y(height / 2);
+                simulation.alpha(0.3).restart();
+            }
+        }
+
+        function init() {
+            setupSimulation();
+            handleResize();
+            window.addEventListener('resize', handleResize);
+            logMessage("Simulator ready. Add nodes and edges to begin.");
+        }
+
+        // Initialize with error handling
+        try {
+            init();
+        } catch (error) {
+            console.error('Initialization failed:', error);
+            logMessage("Failed to initialize simulator. Check console for details.", "error");
+        }
+    </script>
+</body>
+</html>
