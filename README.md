@@ -56,26 +56,8 @@ This project implements **Dijkstra’s Algorithm** for shortest path calculation
 - Update distances of its neighbors.  
 - Continue until the destination node is reached.  
 
----
 
-## ✅ Requirements  
 
-- Any modern web browser.  
-- Internet connection (for Tailwind CSS and D3.js CDNs).  
 
----
-
-## 💡 Future Improvements  
-
-- Integrate real-world map data (Google Maps API).  
-- Toggle between **directed/undirected** edges.  
-- Step-by-step visualization of Dijkstra’s algorithm.  
-- Save/Load graph functionality.  
-
----
-
-## 📜 License  
-
-This project is licensed under the **MIT License**. Feel free to use, modify, and share.  
 
 
