@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Graph Theory Visualizer</title>
+<script src="https://d3js.org/d3.v7.min.js"></script>
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  body { font-family: 'Inter', sans-serif; }
+  svg { border: 1px solid #ccc; background-color: #f9f9f9; }
+  .node circle { fill: #4f46e5; cursor: pointer; }
+  .node text { fill: #fff; font-size: 14px; pointer-events: none; }
+  .edge { stroke: #000; stroke-width: 2px; }
+  .edge-label { font-size: 12px; fill: #000; }
+  .highlight { stroke: #ef4444 !important; stroke-width: 4px !important; }
+</style>
+</head>
+<body class="p-4 bg-gray-100">
+<div class="flex gap-4">
+  <div class="flex flex-col gap-2 w-64 p-4 bg-white rounded shadow">
+    <button id="addNodeBtn" class="bg-blue-500 text-white p-2 rounded">Add Node</button>
+    <button id="addEdgeBtn" class="bg-green-500 text-white p-2 rounded">Add Edge</button>
+    <button id="updateEdgeBtn" class="bg-yellow-500 text-white p-2 rounded">Update Edge Time</button>
+    <input type="text" id="startNode" placeholder="Start Node" class="border p-1 rounded">
+    <input type="text" id="endNode" placeholder="End Node" class="border p-1 rounded">
+    <button id="shortestPathBtn" class="bg-red-500 text-white p-2 rounded">Show Shortest Path</button>
+    <button id="resetBtn" class="bg-gray-500 text-white p-2 rounded">Reset</button>
+    <div id="log" class="mt-2 text-sm text-gray-700 h-40 overflow-y-auto border p-2 rounded bg-gray-50"></div>
+  </div>
+  <svg id="graph" width="800" height="600"></svg>
+</div>
+
+<script>
+const svg = d3.select("#graph");
+let nodes = [], edges = [];
+let nodeId = 0;
+let selectedNodes = [];
+
+const simulation = d3.forceSimulation(nodes)
+  .force("link", d3.forceLink(edges).id(d => d.id).distance(100))
+  .force("charge", d3.forceManyBody().strength(-400))
+  .force("center", d3.forceCenter(400, 300));
+
+const linkGroup = svg.append("g").attr("class", "links");
+const nodeGroup = svg.append("g").attr("class", "nodes");
+
+function updateGraph() {
+  const links = linkGroup.selectAll("line").data(edges);
+  links.enter().append("line").attr("class", "edge")
+    .merge(links)
+    .attr("stroke-width", 2);
+  links.exit().remove();
+
+  const edgeLabels = linkGroup.selectAll("text").data(edges);
+  edgeLabels.enter().append("text")
+    .attr("class", "edge-label")
+    .merge(edgeLabels)
+    .text(d => d.weight)
+    .attr("text-anchor", "middle");
+  edgeLabels.exit().remove();
+
+  const nodesSel = nodeGroup.selectAll("g").data(nodes, d => d.id);
+  const nodeEnter = nodesSel.enter().append("g").attr("class", "node").call(d3.drag()
+    .on("start", dragstarted)
+    .on("drag", dragged)
+    .on("end", dragended)
+  );
+
+  nodeEnter.append("circle").attr("r", 20);
+  nodeEnter.append("text").attr("dy", 5).attr("text-anchor", "middle").text(d => d.id);
+
+  nodesSel.exit().remove();
+  simulation.nodes(nodes).on("tick", ticked);
+  simulation.force("link").links(edges);
+  simulation.alpha(1).restart();
+}
+
+function ticked() {
+  linkGroup.selectAll("line").attr("x1", d => d.source.x)
+      .attr("y1", d => d.source.y)
+      .attr("x2", d => d.target.x)
+      .attr("y2", d => d.target.y);
+
+  linkGroup.selectAll("text").attr("x", d => (d.source.x + d.target.x)/2)
+      .attr("y", d => (d.source.y + d.target.y)/2);
+
+  nodeGroup.selectAll("g").attr("transform", d => `translate(${d.x},${d.y})`);
+}
+
+function dragstarted(event, d) {
+  if (!event.active) simulation.alphaTarget(0.3).restart();
+  d.fx = d.x; d.fy = d.y;
+}
+
+function dragged(event, d) { d.fx = event.x; d.fy = event.y; }
+function dragended(event, d) { if (!event.active) simulation.alphaTarget(0); d.fx = null; d.fy = null; }
+
+document.getElementById("addNodeBtn").addEventListener("click", () => {
+  const newNode = {id: String.fromCharCode(65 + nodeId++)};
+  nodes.push(newNode);
+  log(`Added node ${newNode.id}`);
+  updateGraph();
+});
+
+document.getElementById("addEdgeBtn").addEventListener("click", () => {
+  const [s, t] = selectedNodes;
+  if (s && t) {
+    const weight = Math.floor(Math.random()*99)+1;
+    edges.push({source: s.id, target: t.id, weight});
+    log(`Added edge ${s.id} -> ${t.id} weight ${weight}`);
+    selectedNodes = [];
+    updateGraph();
+  } else {
+    alert("Select two nodes by clicking them");
+  }
+});
+
+document.getElementById("resetBtn").addEventListener("click", () => {
+  nodes = []; edges = []; nodeId = 0; selectedNodes = [];
+  log("Graph reset");
+  updateGraph();
+});
+
+function log(msg) {
+  const logDiv = document.getElementById("log");
+  logDiv.innerHTML += msg + "<br>";
+  logDiv.scrollTop = logDiv.scrollHeight;
+}
+
+// Node selection for adding edges
+nodeGroup.on("click", (event, d) => {
+  if (!selectedNodes.includes(d)) selectedNodes.push(d);
+  if (selectedNodes.length > 2) selectedNodes.shift();
+});
+
+// Dijkstra's Algorithm
+document.getElementById("shortestPathBtn").addEventListener("click", () => {
+  const start = document.getElementById("startNode").value;
+  const end = document.getElementById("endNode").value;
+  if (!start || !end) return alert("Enter start and end nodes");
+
+  const path = dijkstra(nodes, edges, start, end);
+  if (path.length === 0) return alert("No path found");
+
+  // Highlight path
+  linkGroup.selectAll("line").classed("highlight", d => pathEdges(path).includes(edgeKey(d)));
+  log(`Shortest path: ${path.join(" -> ")}`);
+});
+
+function dijkstra(nodes, edges, startId, endId) {
+  const dist = {}, prev = {};
+  const q = new Set(nodes.map(n=>n.id));
+  nodes.forEach(n => dist[n.id]=Infinity); dist[startId]=0;
+
+  while(q.size){
+    let u = [...q].reduce((a,b)=> dist[a]<dist[b]?a:b);
+    q.delete(u);
+    if(u===endId) break;
+    edges.filter(e=>e.source===u||e.target===u).forEach(e=>{
+      let v = e.source===u? e.target : e.source;
+      if(!q.has(v)) return;
+      let alt = dist[u]+e.weight;
+      if(alt<dist[v]) { dist[v]=alt; prev[v]=u; }
+    });
+  }
+
+  const path = [];
+  let u = endId;
+  while(u){ path.unshift(u); u=prev[u]; }
+  if(path[0]!==startId) return [];
+  return path;
+}
+
+function pathEdges(path){
+  const keys = [];
+  for(let i=0;i<path.length-1;i++){
+    keys.push(path[i]+path[i+1]);
+    keys.push(path[i+1]+path[i]);
+  }
+  return keys;
+}
+
+function edgeKey(edge){ return edge.source+edge.target; }
+</script>
+</body>
+</html>
